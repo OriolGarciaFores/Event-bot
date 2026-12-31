@@ -7,7 +7,7 @@ const { registerAccount, deleteAccount, updateAccount } = require('../api/client
 module.exports = {
     slash : {
         name : 'account',
-        description : 'Comando para añadir un usuario en un evento existente.',
+        description : 'Comandos para gestionar una cuenta.',
         options : [
             {
                 name: 'register',
