@@ -9,8 +9,6 @@ module.exports = {
 	slashDisabled
 }
 
-require("dotenv").config();
-
 const commands = []
 const commandFiles = fs.readdirSync('./src/slashCommands').filter(file => file.endsWith('.js'));
 
