@@ -54,8 +54,25 @@ function progressBar (value, maxValue, size) {
   }
 
   function isUrl(url){
-    return /[-a-zA-Z0-9@:%_\+.~#?&//=]{2,256}\.[a-z]{2,4}\b(\/[-a-zA-Z0-9@:%_\+.~#?&//=]*)?/gi.test(url);
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
   }
+
+  function isValidMediaUrl(inputUrl) {
+  try {
+    const parsed = new URL(inputUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return false;
+    }
+    return /\.(webp|mp4|gif)$/i.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
 
   function validateMemberPermissionEdit(member){
     return member.permissions.has(PermissionsBitField.Flags.ManageMessages);
@@ -74,4 +91,4 @@ function progressBar (value, maxValue, size) {
   }
 
 
-module.exports = {progressBar, textNegrita, getOldReactionByUser, generarMensajeError, isImage, isUrl, validateMemberPermissionEdit, findRol, getBooleanSiNo}
+module.exports = {progressBar, textNegrita, getOldReactionByUser, generarMensajeError, isImage, isUrl, validateMemberPermissionEdit, findRol, getBooleanSiNo, isValidMediaUrl}

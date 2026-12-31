@@ -109,5 +109,124 @@ async function updateAccount(userDiscordId, nickname) {
     }
 }
 
+async function createGif(request) {
+    try {
+        const { userDiscordId, title, url} = request;
+        const response = await fetch(`${API_INTERNAL_SERVICE}/gifs`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                userDiscordId,
+                title,
+                url
+            })
+        });
 
-module.exports = { registerAccount, deleteAccount, updateAccount };
+        const body = await response.json().catch(() => null);
+
+        if (!response.ok) {
+            return {
+                ok: false,
+                status: response.status,
+                data: body
+            }
+        }
+
+        return {
+            ok: true,
+            status: response.status,
+            data: body
+        }
+    } catch (error) {
+        log.error('Error de conexión: ' + error);
+        return {
+            ok: false,
+            status: 500,
+            data: {message: 'Ha habido un error en la conexión. Vuelva a intentarlo.'}
+        }
+    }
+}
+
+async function deleteGif(request) {
+    try {
+        const { userDiscordId, title } = request;
+        const response = await fetch(`${API_INTERNAL_SERVICE}/gifs`, {
+            method: 'DELETE',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                userDiscordId,
+                title
+            })
+        });
+
+        const body = await response.json().catch(() => null);
+
+        if (!response.ok) {
+            return {
+                ok: false,
+                status: response.status,
+                data: body
+            }
+        }
+
+        return {
+            ok: true,
+            status: response.status,
+            data: body
+        }
+    } catch (error) {
+        log.error('Error de conexión: ' + error);
+        return {
+            ok: false,
+            status: 500,
+            data: {message: 'Ha habido un error en la conexión. Vuelva a intentarlo.'}
+        }
+    }
+}
+
+async function findGifByTitle(title) {
+    try {
+        const response = await fetch(`${API_INTERNAL_SERVICE}/gifs/search?title=${title}`);
+        const body = await response.json().catch(() => null);
+
+        return {
+                ok: response.ok,
+                status: response.status,
+                data: body
+            }
+    } catch (error) {
+        log.error('Error de conexión: ' + error);
+        return {
+            ok: false,
+            status: 500,
+            data: {message: 'Ha habido un error en la conexión. Vuelva a intentarlo.'}
+        }
+    }
+}
+
+async function findGifById(id) {
+    try {
+        const response = await fetch(`${API_INTERNAL_SERVICE}/gifs/${id}`);
+        const body = await response.json().catch(() => null);
+
+        return {
+                ok: response.ok,
+                status: response.status,
+                data: body
+            }
+    } catch (error) {
+        log.error('Error de conexión: ' + error);
+        return {
+            ok: false,
+            status: 500,
+            data: {message: 'Ha habido un error en la conexión. Vuelva a intentarlo.'}
+        }
+    }
+}
+
+
+module.exports = { registerAccount, deleteAccount, updateAccount, createGif, findGifByTitle, findGifById };
