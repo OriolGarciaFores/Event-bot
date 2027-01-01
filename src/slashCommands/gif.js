@@ -196,7 +196,7 @@ async function createSelectMenu(interaction, gifs, firstReply = true) {
             return;
         }
 
-        const targetMessageConfirmation = await createConfirmation(selectInteraction, gifResponse);
+        const targetMessageConfirmation = await createConfirmationSelected(selectInteraction, gifResponse);
 
         try {
             const confirmation = await targetMessageConfirmation.awaitMessageComponent({
@@ -249,7 +249,7 @@ async function createSelectMenu(interaction, gifs, firstReply = true) {
     });
 }
 
-async function createConfirmation(interaction, gifResponse) {
+async function createConfirmationSelected(interaction, gifResponse) {
     const user = interaction.user;
 
     const confirmButton = new ButtonBuilder()
