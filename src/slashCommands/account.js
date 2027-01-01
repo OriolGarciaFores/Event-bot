@@ -1,7 +1,7 @@
 const constant = require('../constants/constants.js');
 const log = require('../modules/logger');
 const literal = require('../constants/literals.js');
-const { MessageFlags } = require('discord.js');
+const { MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType } = require('discord.js');
 const { registerAccount, deleteAccount, updateAccount } = require('../api/client.js');
 
 module.exports = {
@@ -66,17 +66,60 @@ module.exports = {
                 break;
             }
             case 'delete': {
-                const response = await deleteAccount(user.id);
+                const targetMessageConfirmation = await createConfirmation(interaction);
 
-                if (response.ok) {
-                    await interaction.reply({content: literal.INFO_ACCOUNT_DELETED, flags: MessageFlags.Ephemeral});
-                    log.info(literal.INFO_ACCOUNT_DELETED + ' ' + user.username);
-                } else {
-                    if (response.status == '500') {
-                        await interaction.reply({content: response.data.message, flags: MessageFlags.Ephemeral});
+                try {
+                    const confirmation = await targetMessageConfirmation.awaitMessageComponent({
+                        componentType: ComponentType.Button,
+                        filter: (i) => i.user.id === user.id,
+                        time: 30_000
+                    });
+
+                    if (confirmation.customId === `account_delete_confirm_${user.id}`) {
+                        const response = await deleteAccount(user.id);
+
+                        if (response.ok) {
+                            const embed = {
+                                color: 0xff0000,
+                                title: literal.INFO_ACCOUNT_DELETED
+                            };
+
+                            await confirmation.update({ embeds: [embed], components: [] });
+                            log.info(literal.INFO_ACCOUNT_DELETED + ' ' + user.username);
+                        } else {
+                            const errorMessage = response.status == '500'
+                                ? response.data.message
+                                : literal.ERROR_ACCOUNT_NOT_EXIST;
+
+                            const embed = {
+                                color: 0xff0000,
+                                title: errorMessage
+                            };
+
+                            await confirmation.update({ embeds: [embed], components: [] });
+                        }
                     } else {
-                        await interaction.reply({content: literal.ERROR_ACCOUNT_NOT_EXIST, flags: MessageFlags.Ephemeral});
+                        const embed = {
+                            color: 0xff0000,
+                            title: 'Eliminación cancelada.'
+                        };
+
+                        await confirmation.update({
+                            embeds: [embed],
+                            components: []
+                        });
                     }
+                } catch {
+                    //Si pasa el timer de respuesta.
+                    const embed = {
+                        color: 0xff0000,
+                        title: 'Tiempo agotado. Eliminación cancelada.'
+                    };
+
+                    await interaction.editReply({
+                        embeds: [embed],
+                        components: []
+                    }).catch(() => null);
                 }
 
                 break;
@@ -105,3 +148,33 @@ module.exports = {
         }
     }
 };
+
+async function createConfirmation(interaction) {
+    const user = interaction.user;
+
+    const confirmButton = new ButtonBuilder()
+        .setCustomId(`account_delete_confirm_${user.id}`)
+        .setLabel('Confirmar')
+        .setStyle(ButtonStyle.Danger);
+
+    const cancelButton = new ButtonBuilder()
+        .setCustomId(`account_delete_cancel_${user.id}`)
+        .setLabel('Cancelar')
+        .setStyle(ButtonStyle.Secondary);
+
+    const row = new ActionRowBuilder().addComponents(confirmButton, cancelButton);
+
+    const embed = {
+        color: 0xff0000,
+        title: `¿Estás seguro de que quieres eliminar tu cuenta? También se van eliminar los gifs que añadistes.`
+    };
+
+    const replyMessage = await interaction.reply({
+        embeds: [embed],
+        components: [row],
+        flags: MessageFlags.Ephemeral,
+        withResponse: true
+    });
+
+    return replyMessage.resource?.message;
+}
