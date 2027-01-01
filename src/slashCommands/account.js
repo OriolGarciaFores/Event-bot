@@ -83,6 +83,8 @@ module.exports = {
                         await confirmation.deferUpdate();
                         const response = await deleteAccount(user.id);
 
+                        console.log(response);
+
                         if (response.ok) {
                             const embed = {
                                 color: 0xff0000,
@@ -101,7 +103,7 @@ module.exports = {
                                 title: errorMessage
                             };
 
-                            await confirmation.update({ embeds: [embed], components: [] });
+                            await confirmation.editReply({ embeds: [embed], components: [] });
                         }
                     } else {
                         const embed = {
