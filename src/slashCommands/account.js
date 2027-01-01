@@ -49,23 +49,27 @@ module.exports = {
 
         switch (subcommand) {
             case 'register': {
+                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
                 const nickname = options.getString('nickname');
                 const response = await registerAccount(user.id, nickname);
 
                 if (response.ok) {
-                    await interaction.reply({content: literal.INFO_ACCOUNT_REGISTERED, flags: MessageFlags.Ephemeral});
+                    await interaction.editReply({content: literal.INFO_ACCOUNT_REGISTERED});
                     log.info(literal.INFO_ACCOUNT_REGISTERED + ' '  + nickname);
                 } else {
                     if (response.status == '500') {
-                        await interaction.reply({content: response.data.message, flags: MessageFlags.Ephemeral});
+                        await interaction.editReply({content: response.data.message});
                     } else {
-                        await interaction.reply({content: literal.ERROR_ACCOUNT_DUPLICATE, flags: MessageFlags.Ephemeral});
+                        await interaction.editReply({content: literal.ERROR_ACCOUNT_DUPLICATE});
                     }
                 }
                 
                 break;
             }
             case 'delete': {
+                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
                 const targetMessageConfirmation = await createConfirmation(interaction);
 
                 try {
@@ -76,6 +80,7 @@ module.exports = {
                     });
 
                     if (confirmation.customId === `account_delete_confirm_${user.id}`) {
+                        await confirmation.deferUpdate();
                         const response = await deleteAccount(user.id);
 
                         if (response.ok) {
@@ -84,7 +89,7 @@ module.exports = {
                                 title: literal.INFO_ACCOUNT_DELETED
                             };
 
-                            await confirmation.update({ embeds: [embed], components: [] });
+                            await confirmation.editReply({ embeds: [embed], components: [] });
                             log.info(literal.INFO_ACCOUNT_DELETED + ' ' + user.username);
                         } else {
                             const errorMessage = response.status == '500'
@@ -125,16 +130,18 @@ module.exports = {
                 break;
             }
             case 'update-nickname': {
+                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
                 const nickname = options.getString('nickname');
                 const response = await updateAccount(user.id, nickname);
 
                 if (response.ok) {
-                    await interaction.reply({content: literal.INFO_ACCOUNT_UPDATED, flags: MessageFlags.Ephemeral});
+                    await interaction.editReply({content: literal.INFO_ACCOUNT_UPDATED});
                 } else {
                     if (response.status == '500') {
-                        await interaction.reply({content: response.data.message, flags: MessageFlags.Ephemeral});
+                        await interaction.editReply({content: response.data.message});
                     } else {
-                        await interaction.reply({content: literal.ERROR_ACCOUNT_NOT_EXIST, flags: MessageFlags.Ephemeral});
+                        await interaction.editReply({content: literal.ERROR_ACCOUNT_NOT_EXIST});
                     }
                 }
                 
@@ -169,12 +176,10 @@ async function createConfirmation(interaction) {
         title: `¿Estás seguro de que quieres eliminar tu cuenta? También se van eliminar los gifs que añadistes.`
     };
 
-    const replyMessage = await interaction.reply({
+    const replyMessage = await interaction.editReply({
         embeds: [embed],
-        components: [row],
-        flags: MessageFlags.Ephemeral,
-        withResponse: true
+        components: [row]
     });
 
-    return replyMessage.resource?.message;
+    return replyMessage;
 }
