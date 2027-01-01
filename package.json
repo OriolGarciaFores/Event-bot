@@ -1,6 +1,6 @@
 {
   "name": "event-bot",
-  "version": "1.9.0",
+  "version": "1.10.0-snapshot",
   "description": "",
   "main": "src/index.js",
   "scripts": {
