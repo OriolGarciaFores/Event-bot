@@ -159,7 +159,8 @@ module.exports = {
                 }
 
                 if (gifs.length === 1) {
-                    await interaction.editReply({ content: gifs[0].url });
+                    await interaction.editReply({ content: `Gif seleccionado: ${title}` });
+                    await interaction.channel.send(gifs[0].url);
                     return;
                 }
 
