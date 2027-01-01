@@ -71,6 +71,8 @@ module.exports = {
 
         switch (subcommand) {
             case 'add': {
+                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
                 const title = options.getString('title');
                 const url = options.getString('url');
                 const request = {
@@ -80,26 +82,28 @@ module.exports = {
                 }
 
                 if (!isValidMediaUrl(url)) {
-                    await interaction.reply({ content: 'URL no válida.', flags: MessageFlags.Ephemeral });
+                    await interaction.editReply({ content: 'URL no válida.' });
                     return;
                 }
 
                 const response = await createGif(request);
 
                 if (response.ok) {
-                    await interaction.reply({ content: url, flags: MessageFlags.Ephemeral });
+                    await interaction.editReply({ content: url });
                     log.info(literal.INFO_GIF_CREATED + ' ' + title + ' url: ' + url);
                 } else {
                     if (response.status == '500') {
-                        await interaction.reply({ content: response.data.message, flags: MessageFlags.Ephemeral });
+                        await interaction.editReply({ content: response.data.message });
                     } else {
-                        await interaction.reply({ content: literal.ERROR_GIF_CREATE, flags: MessageFlags.Ephemeral });
+                        await interaction.editReply({ content: literal.ERROR_GIF_CREATE });
                     }
                 }
 
                 break;
             }
             case 'delete': {
+                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
                 const title = options.getString('title');
                 const responseGifsCandidates = await findGifsCandidatesToDelete(user.id, title);
 
@@ -108,14 +112,14 @@ module.exports = {
                         ? responseGifsCandidates.data.message
                         : literal.ERROR_GIF_DELETE + ' ' + title
 
-                    await interaction.reply({ content: errorMessage, flags: MessageFlags.Ephemeral });
+                    await interaction.editReply({ content: errorMessage });
                     return;
                 }
 
                 const gifs = Array.isArray(responseGifsCandidates.data) ? responseGifsCandidates.data : [];
 
                 if (gifs.length === 0) {
-                    await interaction.reply({ content: `No se ha encontrado ningún GIF en tu cuenta con nombre ${title}`, flags: MessageFlags.Ephemeral });
+                    await interaction.editReply({ content: `No se ha encontrado ningún GIF en tu cuenta con nombre ${title}` });
                     return;
                 }
 
@@ -123,11 +127,11 @@ module.exports = {
                     const response = await deleteGif(gifs[0].id);
 
                     if (!response.ok) {
-                        await interaction.reply({ content: response.data.message, flags: MessageFlags.Ephemeral });
+                        await interaction.editReply({ content: response.data.message });
                         return;
                     }
 
-                    await interaction.reply({ content: `Se ha eliminado el GIF ${title}: ` + gifs[0].url, flags: MessageFlags.Ephemeral });
+                    await interaction.editReply({ content: `Se ha eliminado el GIF ${title}: ` + gifs[0].url });
                     return;
                 }
 
@@ -137,23 +141,25 @@ module.exports = {
                 break;
             }
             case 'show': {
+                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
                 const title = options.getString('title');
                 const response = await findGifByTitle(title);
 
                 if (!response.ok) {
-                    await interaction.reply({ content: response.data.message, flags: MessageFlags.Ephemeral });
+                    await interaction.editReply({ content: response.data.message });
                     return;
                 }
 
                 const gifs = Array.isArray(response.data) ? response.data : [];
 
                 if (gifs.length === 0) {
-                    await interaction.reply({ content: 'No se ha encontrado GIFs.', flags: MessageFlags.Ephemeral });
+                    await interaction.editReply({ content: 'No se ha encontrado GIFs.' });
                     return;
                 }
 
                 if (gifs.length === 1) {
-                    await interaction.reply({ content: gifs[0].url });
+                    await interaction.editReply({ content: gifs[0].url });
                     return;
                 }
 
@@ -192,11 +198,9 @@ async function createSelectMenu(interaction, gifs, firstReply = true) {
     };
 
     const replyMessage = firstReply ?
-        await interaction.reply({
+        await interaction.editReply({
             embeds: [embed],
-            components: [row],
-            flags: MessageFlags.Ephemeral,
-            withResponse: true
+            components: [row]
         })
         : await interaction.update({
             content: '',
@@ -205,7 +209,7 @@ async function createSelectMenu(interaction, gifs, firstReply = true) {
             withResponse: true
         });
 
-    const targetMessage = replyMessage.resource?.message;
+    const targetMessage = firstReply ? replyMessage : replyMessage.resource?.message;
 
     const collector = targetMessage.createMessageComponentCollector({
         componentType: ComponentType.StringSelect,
@@ -214,6 +218,8 @@ async function createSelectMenu(interaction, gifs, firstReply = true) {
     });
 
     collector.on('collect', async (selectInteraction) => {
+        await selectInteraction.deferUpdate();
+
         const selectedId = selectInteraction.values[0];
         const gifResponse = await findGifById(selectedId);
 
@@ -223,7 +229,7 @@ async function createSelectMenu(interaction, gifs, firstReply = true) {
                 title: gifResponse.data?.message || 'No se pudo obtener el GIF seleccionado.'
             };
 
-            await selectInteraction.update({
+            await selectInteraction.editReply({
                 embeds: [embed],
                 components: []
             });
@@ -298,14 +304,13 @@ async function createConfirmationSelected(interaction, gifResponse) {
 
     const row = new ActionRowBuilder().addComponents(confirmButton, cancelButton);
 
-    const replyMessage = await interaction.update({
+    const replyMessage = await interaction.editReply({
         embeds: [],
         content: `¿Quieres enviar este GIF? ${gifResponse.data.url}`,
-        components: [row],
-        withResponse: true
+        components: [row]
     });
 
-    return replyMessage.resource?.message;
+    return replyMessage;
 }
 
 
@@ -331,11 +336,9 @@ async function createSelectMenuCandidatesToDelete(interaction, gifs, firstReply 
     };
 
     const replyMessage = firstReply ?
-        await interaction.reply({
+        await interaction.editReply({
             embeds: [embed],
-            components: [row],
-            flags: MessageFlags.Ephemeral,
-            withResponse: true
+            components: [row]
         })
         : await interaction.update({
             content: '',
@@ -344,7 +347,7 @@ async function createSelectMenuCandidatesToDelete(interaction, gifs, firstReply 
             withResponse: true
         });
 
-    const targetMessage = replyMessage.resource?.message;
+    const targetMessage = firstReply ? replyMessage : replyMessage.resource?.message;
 
     const collector = targetMessage.createMessageComponentCollector({
         componentType: ComponentType.StringSelect,
@@ -353,6 +356,8 @@ async function createSelectMenuCandidatesToDelete(interaction, gifs, firstReply 
     });
 
     collector.on('collect', async (selectInteraction) => {
+        await selectInteraction.deferUpdate();
+
         const selectedId = selectInteraction.values[0];
         const gifResponse = await findGifById(selectedId);
 
@@ -362,7 +367,7 @@ async function createSelectMenuCandidatesToDelete(interaction, gifs, firstReply 
                 title: gifResponse.data?.message || 'No se pudo obtener el GIF seleccionado.'
             };
 
-            await selectInteraction.update({
+            await selectInteraction.editReply({
                 embeds: [embed],
                 components: []
             });
@@ -379,10 +384,11 @@ async function createSelectMenuCandidatesToDelete(interaction, gifs, firstReply 
             });
 
             if (confirmation.customId === `gif_selected_confirm_${user.id}`) {
+                await confirmation.deferUpdate();
                 const response = await deleteGif(gifResponse.data.id);
 
                 if (!response.ok) {
-                    await confirmation.update({
+                    await confirmation.editReply({
                         content: response.data.message,
                         embeds: [],
                         components: []
@@ -390,7 +396,7 @@ async function createSelectMenuCandidatesToDelete(interaction, gifs, firstReply 
                     return;
                 }
 
-                await confirmation.update({
+                await confirmation.editReply({
                     content: `Se ha eliminado el GIF ${gifResponse.data.title}: ` + gifResponse.data.url,
                     embeds: [],
                     components: []
@@ -446,12 +452,11 @@ async function createConfirmationSelectedToDelete(interaction, gifResponse) {
 
     const row = new ActionRowBuilder().addComponents(confirmButton, cancelButton);
 
-    const replyMessage = await interaction.update({
+    const replyMessage = await interaction.editReply({
         embeds: [],
         content: `¿Quieres eliminar este GIF? ${gifResponse.data.url}`,
-        components: [row],
-        withResponse: true
+        components: [row]
     });
 
-    return replyMessage.resource?.message;
+    return replyMessage;
 }
