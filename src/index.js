@@ -77,23 +77,29 @@ client.on(Events.InteractionCreate, async interaction => {
 	const { commandName, options } = interaction;
 	const command = client.slashCommands.get(commandName);
 
-	if(!command) return;
+	if (!command) return;
 
 	try {
 		await command.execute(interaction, options, client);
 	} catch (e) {
 		log.error(e);
 
-		if (interaction.replied || interaction.deferred) {
-			await interaction.followUp({
-				content: 'Ha habido un error al ejecutar este comando!',
-				flags: MessageFlags.Ephemeral
-			});
-		} else {
-			await interaction.reply({
-				content: 'Ha habido un error al ejecutar este comando!',
-				flags: MessageFlags.Ephemeral
-			});
+		try {
+			if (interaction.deferred && !interaction.deferred) {
+				await interaction.editReply({ content: 'Ha habido un error al ejecutar este comando!' });
+			} else if (interaction.replied) {
+				await interaction.followUp({
+					content: 'Ha habido un error al ejecutar este comando!',
+					flags: MessageFlags.Ephemeral
+				});
+			} else {
+				await interaction.reply({
+					content: 'Ha habido un error al ejecutar este comando!',
+					flags: MessageFlags.Ephemeral
+				});
+			}
+		} catch (replyError) {
+			log.error(`No se pudo notificar el error al usuario: ${replyError}`);
 		}
 	}
 });
