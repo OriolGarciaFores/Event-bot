@@ -1,4 +1,4 @@
-const { Client, Collection, GatewayIntentBits, ActivityType, Partials } = require('discord.js');
+const { Client, Collection, GatewayIntentBits, ActivityType, Partials, Events } = require('discord.js');
 const fs = require('fs');
 const config = require('../config');
 const packageInfo = require('../package.json');
@@ -66,12 +66,12 @@ const init = async () => {
 
 init();
 
-client.once("clientReady", () => {
+client.once(Events.ClientReady, () => {
 	log.info("INICIADO");
 	client.user.setActivity(config.status.description + VERSION, { type: ActivityType.Playing });
 });
 
-client.on('interactionCreate', async interaction => {
+client.on(Events.InteractionCreate, async interaction => {
 	if (!interaction.isCommand()) return;
 
 	const { commandName, options } = interaction;
@@ -86,7 +86,7 @@ client.on('interactionCreate', async interaction => {
 	}
 });
 
-client.on('messageReactionAdd', async (reaction, user) => {
+client.on(Events.MessageReactionAdd, async (reaction, user) => {
 	try {
 		messageReaction(TYPE_REACTION_ADD, reaction, user);
 	} catch (e) {
@@ -95,7 +95,7 @@ client.on('messageReactionAdd', async (reaction, user) => {
 
 });
 
-client.on('messageReactionRemove', async (reaction, user) => {
+client.on(Events.MessageReactionRemove, async (reaction, user) => {
 	try {
 		messageReaction(TYPE_REACTION_REMOVE, reaction, user);
 	} catch (e) {
@@ -103,7 +103,7 @@ client.on('messageReactionRemove', async (reaction, user) => {
 	}
 });
 
-client.on('guildMemberAdd', async member => {
+client.on(Events.GuildMemberAdd, async member => {
 	try {
 		member.guild.channels.cache.get(member.guild.systemChannelId).send({embeds: [embedWelcome]});
 	} catch (e) {
