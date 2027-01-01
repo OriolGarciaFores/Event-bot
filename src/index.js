@@ -18,8 +18,7 @@ const client = new Client({
 		],
 	 partials: [
 		Partials.Reaction, 
-		Partials.Message,
-		Partials.Reaction
+		Partials.Message
 	] 
 });
 

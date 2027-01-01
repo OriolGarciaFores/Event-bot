@@ -118,78 +118,7 @@ module.exports = {
                     return;
                 }
 
-                const selectMenu = new StringSelectMenuBuilder()
-                    .setCustomId(`gif_show_select_${user.id}`)
-                    .setPlaceholder('Selecciona un GIF')
-                    .addOptions(
-                        gifs.slice(0, 25).map((gif) => ({
-                            label: String(gif.title || 'Sin título').slice(0, 100),
-                            description: `ID: ${gif.id}`.slice(0, 100),
-                            value: String(gif.id)
-                        }))
-                    );
-
-                const row = new ActionRowBuilder().addComponents(selectMenu);
-
-                const embed = {
-                    color: 0xff0000,
-                    title: `Se encontraron ${gifs.length} GIFs. Elige cuál mostrar:`,
-                    description: 'Actualmente solo se puede mostrar los primeros 25.'
-                };
-
-                const replyMessage = await interaction.reply({
-                    embeds: [embed],
-                    components: [row],
-                    flags: MessageFlags.Ephemeral,
-                    withResponse: true
-                });
-
-                const targetMessage = replyMessage.resource?.message;
-
-                const collector = targetMessage.createMessageComponentCollector({
-                    componentType: ComponentType.StringSelect,
-                    time: 30_000,
-                    max: 1
-                });
-
-                collector.on('collect', async (selectInteraction) => {
-                    const selectedId = selectInteraction.values[0];
-                    const gifResponse = await findGifById(selectedId);
-
-                    if (!gifResponse.ok || !gifResponse.data?.url) {
-                        const embed = {
-                            color: 0xff0000,
-                            title: gifResponse.data?.message || 'No se pudo obtener el GIF seleccionado.'
-                        };
-
-                        await selectInteraction.update({
-                            embeds: [embed],
-                            components: []
-                        });
-                        return;
-                    }
-
-                    await selectInteraction.update({
-                        content: 'GIF mostrado en el canal.',
-                        components: []
-                    });
-
-                    await interaction.channel.send(gifResponse.data.url);
-                });
-
-                collector.on('end', async (collected) => {
-                    if (collected.size === 0) {
-                        const embed = {
-                            color: 0xff0000,
-                            title: 'Tiempo agotado para seleccionar un GIF.'
-                        };
-
-                        await interaction.editReply({
-                            embeds: [embed],
-                            components: []
-                        }).catch(() => null);
-                    }
-                });
+                await createSelectMenu(interaction, gifs);
 
                 break;
             }
@@ -201,5 +130,81 @@ module.exports = {
         }
     }
 };
+
+async function createSelectMenu(interaction, gifs) {
+    const user = interaction.user;
+
+    const selectMenu = new StringSelectMenuBuilder()
+        .setCustomId(`gif_show_select_${user.id}`)
+        .setPlaceholder('Selecciona un GIF')
+        .addOptions(
+            gifs.slice(0, 25).map((gif) => ({
+                label: String(gif.title || 'Sin título').slice(0, 100),
+                value: String(gif.id)
+            }))
+        );
+
+    const row = new ActionRowBuilder().addComponents(selectMenu);
+
+    const embed = {
+        color: 0xff0000,
+        title: `Se encontraron ${gifs.length} GIFs. Elige cuál mostrar:`,
+        description: 'Actualmente solo se puede mostrar los primeros 25.'
+    };
+
+    const replyMessage = await interaction.reply({
+        embeds: [embed],
+        components: [row],
+        flags: MessageFlags.Ephemeral,
+        withResponse: true
+    });
+
+    const targetMessage = replyMessage.resource?.message;
+
+    const collector = targetMessage.createMessageComponentCollector({
+        componentType: ComponentType.StringSelect,
+        time: 30_000,
+        max: 1
+    });
+
+    collector.on('collect', async (selectInteraction) => {
+        const selectedId = selectInteraction.values[0];
+        const gifResponse = await findGifById(selectedId);
+
+        if (!gifResponse.ok || !gifResponse.data?.url) {
+            const embed = {
+                color: 0xff0000,
+                title: gifResponse.data?.message || 'No se pudo obtener el GIF seleccionado.'
+            };
+
+            await selectInteraction.update({
+                embeds: [embed],
+                components: []
+            });
+            return;
+        }
+
+        await selectInteraction.update({
+            content: 'GIF mostrado en el canal.',
+            components: []
+        });
+
+        await interaction.channel.send(gifResponse.data.url);
+    });
+
+    collector.on('end', async (collected) => {
+        if (collected.size === 0) {
+            const embed = {
+                color: 0xff0000,
+                title: 'Tiempo agotado para seleccionar un GIF.'
+            };
+
+            await interaction.editReply({
+                embeds: [embed],
+                components: []
+            }).catch(() => null);
+        }
+    });
+}
 
 
