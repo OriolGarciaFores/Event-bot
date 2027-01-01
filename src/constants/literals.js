@@ -17,5 +17,6 @@ module.exports = {
     ERROR_ACCOUNT_COMAND : 'No existe el comando indicado.',
     ERROR_ACCOUNT_DUPLICATE: 'Error: La cuenta ya existe.',
     ERROR_ACCOUNT_NOT_EXIST: 'Error: No estas registrado.',
-    ERROR_GIF_CREATE: 'Error: No tienes cuenta registrada o ya existe un gif con el nombre indicado.'
+    ERROR_GIF_CREATE: 'Error: No tienes cuenta registrada o ya existe un gif con el nombre indicado.',
+    ERROR_GIF_DELETE: 'Error: No tienes cuenta registrada o no existe el gif en tu cuenta con el nombre indicado:'
 }

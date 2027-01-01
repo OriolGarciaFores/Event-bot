@@ -3,7 +3,7 @@ const log = require('../modules/logger');
 const literal = require('../constants/literals.js');
 const { isValidMediaUrl } = require('../modules/Utils.js');
 const { MessageFlags, ActionRowBuilder, StringSelectMenuBuilder, ComponentType, ButtonBuilder, ButtonStyle } = require('discord.js');
-const { createGif, findGifByTitle, findGifById } = require('../api/client.js');
+const { createGif, findGifByTitle, findGifById, findGifsCandidatesToDelete, deleteGif } = require('../api/client.js');
 const color = require('../constants/colors.js');
 
 module.exports = {
@@ -38,10 +38,12 @@ module.exports = {
                 type: constant.SLASH_TYPE_SUB_COMMAND,
                 options: [
                     {
-                        name: "id",
-                        description: "Identificador para eliminar el gif.",
+                        name: "title",
+                        description: "Título identificativo del gif.",
                         type: constant.SLASH_OPTION_TYPE_STRING,
-                        required: true
+                        required: true,
+                        min_length: 3,
+                        max_length: 80
                     }
                 ]
             },
@@ -98,7 +100,39 @@ module.exports = {
                 break;
             }
             case 'delete': {
-                await interaction.reply({ content: 'Actualmente no es posible eliminar gifs.', flags: MessageFlags.Ephemeral });
+                const title = options.getString('title');
+                const responseGifsCandidates = await findGifsCandidatesToDelete(user.id, title);
+
+                if (!responseGifsCandidates.ok) {
+                    const errorMessage = responseGifsCandidates.status == '500'
+                        ? responseGifsCandidates.data.message
+                        : literal.ERROR_GIF_DELETE + ' ' + title
+
+                    await interaction.reply({ content: errorMessage, flags: MessageFlags.Ephemeral });
+                    return;
+                }
+
+                const gifs = Array.isArray(responseGifsCandidates.data) ? responseGifsCandidates.data : [];
+
+                if (gifs.length === 0) {
+                    await interaction.reply({ content: `No se ha encontrado ningún GIF en tu cuenta con nombre ${title}`, flags: MessageFlags.Ephemeral });
+                    return;
+                }
+
+                if (gifs.length === 1) {
+                    const response = await deleteGif(gifs[0].id);
+
+                    if (!response.ok) {
+                        await interaction.reply({ content: response.data.message, flags: MessageFlags.Ephemeral });
+                        return;
+                    }
+
+                    await interaction.reply({ content: `Se ha eliminado el GIF ${title}: ` + gifs[0].url, flags: MessageFlags.Ephemeral });
+                    return;
+                }
+
+
+                await createSelectMenuCandidatesToDelete(interaction, gifs);
 
                 break;
             }
@@ -275,3 +309,149 @@ async function createConfirmationSelected(interaction, gifResponse) {
 }
 
 
+async function createSelectMenuCandidatesToDelete(interaction, gifs, firstReply = true) {
+    const user = interaction.user;
+
+    const selectMenu = new StringSelectMenuBuilder()
+        .setCustomId(`gif_delete_select_${user.id}`)
+        .setPlaceholder('Selecciona un GIF que deseas eliminar')
+        .addOptions(
+            gifs.slice(0, 25).map((gif) => ({
+                label: String(gif.title || 'Sin título').slice(0, 100),
+                value: String(gif.id)
+            }))
+        );
+
+    const row = new ActionRowBuilder().addComponents(selectMenu);
+
+    const embed = {
+        color: 0xff0000,
+        title: `Se encontraron ${gifs.length} GIFs. Elige cuál eliminar:`,
+        description: 'Actualmente solo se puede seleccionar los primeros 25.'
+    };
+
+    const replyMessage = firstReply ?
+        await interaction.reply({
+            embeds: [embed],
+            components: [row],
+            flags: MessageFlags.Ephemeral,
+            withResponse: true
+        })
+        : await interaction.update({
+            content: '',
+            embeds: [embed],
+            components: [row],
+            withResponse: true
+        });
+
+    const targetMessage = replyMessage.resource?.message;
+
+    const collector = targetMessage.createMessageComponentCollector({
+        componentType: ComponentType.StringSelect,
+        time: 30_000,
+        max: 1
+    });
+
+    collector.on('collect', async (selectInteraction) => {
+        const selectedId = selectInteraction.values[0];
+        const gifResponse = await findGifById(selectedId);
+
+        if (!gifResponse.ok || !gifResponse.data?.url) {
+            const embed = {
+                color: color.RED,
+                title: gifResponse.data?.message || 'No se pudo obtener el GIF seleccionado.'
+            };
+
+            await selectInteraction.update({
+                embeds: [embed],
+                components: []
+            });
+            return;
+        }
+
+        const targetMessageConfirmation = await createConfirmationSelectedToDelete(selectInteraction, gifResponse);
+
+        try {
+            const confirmation = await targetMessageConfirmation.awaitMessageComponent({
+                componentType: ComponentType.Button,
+                filter: (i) => i.user.id === user.id,
+                time: 30_000
+            });
+
+            if (confirmation.customId === `gif_selected_confirm_${user.id}`) {
+                const response = await deleteGif(gifResponse.data.id);
+
+                if (!response.ok) {
+                    await confirmation.update({
+                        content: response.data.message,
+                        embeds: [],
+                        components: []
+                    });
+                    return;
+                }
+
+                await confirmation.update({
+                    content: `Se ha eliminado el GIF ${gifResponse.data.title}: ` + gifResponse.data.url,
+                    embeds: [],
+                    components: []
+                });
+            } else {
+                createSelectMenuCandidatesToDelete(confirmation, gifs, false).catch((error) => {
+                    log.error(`Error al recrear el selector de GIFs: ${error}`);
+                });
+            }
+        } catch {
+            //Si pasa el timer de respuesta.
+            const embed = {
+                color: color.RED,
+                title: 'Tiempo agotado para seleccionar un GIF.'
+            };
+
+            await interaction.editReply({
+                content: '',
+                embeds: [embed],
+                components: []
+            }).catch(() => null);
+        }
+    });
+
+    collector.on('end', async (collected) => {
+        if (collected.size === 0) {
+            const embed = {
+                color: color.RED,
+                title: 'Tiempo agotado para seleccionar un GIF.'
+            };
+
+            await interaction.editReply({
+                content: '',
+                embeds: [embed],
+                components: []
+            }).catch(() => null);
+        }
+    });
+}
+
+async function createConfirmationSelectedToDelete(interaction, gifResponse) {
+    const user = interaction.user;
+
+    const confirmButton = new ButtonBuilder()
+        .setCustomId(`gif_selected_confirm_${user.id}`)
+        .setLabel('Confirmar')
+        .setStyle(ButtonStyle.Danger);
+
+    const cancelButton = new ButtonBuilder()
+        .setCustomId(`gif_selected_cancel_${user.id}`)
+        .setLabel('Cancelar')
+        .setStyle(ButtonStyle.Secondary);
+
+    const row = new ActionRowBuilder().addComponents(confirmButton, cancelButton);
+
+    const replyMessage = await interaction.update({
+        embeds: [],
+        content: `¿Quieres eliminar este GIF? ${gifResponse.data.url}`,
+        components: [row],
+        withResponse: true
+    });
+
+    return replyMessage.resource?.message;
+}
