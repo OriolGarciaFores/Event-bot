@@ -2,8 +2,9 @@ const constant = require('../constants/constants.js');
 const log = require('../modules/logger');
 const literal = require('../constants/literals.js');
 const { isValidMediaUrl } = require('../modules/Utils.js');
-const { MessageFlags, ActionRowBuilder, StringSelectMenuBuilder, ComponentType } = require('discord.js');
+const { MessageFlags, ActionRowBuilder, StringSelectMenuBuilder, ComponentType, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { createGif, findGifByTitle, findGifById } = require('../api/client.js');
+const color = require('../constants/colors.js');
 
 module.exports = {
     slash: {
@@ -19,7 +20,9 @@ module.exports = {
                         name: "title",
                         description: "Título identificativo del gif.",
                         type: constant.SLASH_OPTION_TYPE_STRING,
-                        required: true
+                        required: true,
+                        min_length: 3,
+                        max_length: 80
                     },
                     {
                         name: "url",
@@ -51,7 +54,9 @@ module.exports = {
                         name: "title",
                         description: "Buscar por nombre.",
                         type: constant.SLASH_OPTION_TYPE_STRING,
-                        required: true
+                        required: true,
+                        min_length: 3,
+                        max_length: 80
                     }
                 ]
             }
@@ -131,7 +136,7 @@ module.exports = {
     }
 };
 
-async function createSelectMenu(interaction, gifs) {
+async function createSelectMenu(interaction, gifs, firstReply = true) {
     const user = interaction.user;
 
     const selectMenu = new StringSelectMenuBuilder()
@@ -152,12 +157,19 @@ async function createSelectMenu(interaction, gifs) {
         description: 'Actualmente solo se puede mostrar los primeros 25.'
     };
 
-    const replyMessage = await interaction.reply({
-        embeds: [embed],
-        components: [row],
-        flags: MessageFlags.Ephemeral,
-        withResponse: true
-    });
+    const replyMessage = firstReply ?
+        await interaction.reply({
+            embeds: [embed],
+            components: [row],
+            flags: MessageFlags.Ephemeral,
+            withResponse: true
+        })
+        : await interaction.update({
+            content: '',
+            embeds: [embed],
+            components: [row],
+            withResponse: true
+        });
 
     const targetMessage = replyMessage.resource?.message;
 
@@ -173,7 +185,7 @@ async function createSelectMenu(interaction, gifs) {
 
         if (!gifResponse.ok || !gifResponse.data?.url) {
             const embed = {
-                color: 0xff0000,
+                color: color.RED,
                 title: gifResponse.data?.message || 'No se pudo obtener el GIF seleccionado.'
             };
 
@@ -184,27 +196,82 @@ async function createSelectMenu(interaction, gifs) {
             return;
         }
 
-        await selectInteraction.update({
-            content: 'GIF mostrado en el canal.',
-            components: []
-        });
+        const targetMessageConfirmation = await createConfirmation(selectInteraction, gifResponse);
 
-        await interaction.channel.send(gifResponse.data.url);
-    });
+        try {
+            const confirmation = await targetMessageConfirmation.awaitMessageComponent({
+                componentType: ComponentType.Button,
+                filter: (i) => i.user.id === user.id,
+                time: 30_000
+            });
 
-    collector.on('end', async (collected) => {
-        if (collected.size === 0) {
+            if (confirmation.customId === `gif_selected_confirm_${user.id}`) {
+                await confirmation.update({
+                    content: `GIF seleccionado: ${gifResponse.data.title}`,
+                    embeds: [],
+                    components: []
+                });
+
+                await interaction.channel.send(gifResponse.data.url);
+            } else {
+                createSelectMenu(confirmation, gifs, false).catch((error) => {
+                    log.error(`Error al recrear el selector de GIFs: ${error}`);
+                });
+            }
+        } catch {
+            //Si pasa el timer de respuesta.
             const embed = {
-                color: 0xff0000,
+                color: color.RED,
                 title: 'Tiempo agotado para seleccionar un GIF.'
             };
 
             await interaction.editReply({
+                content: '',
                 embeds: [embed],
                 components: []
             }).catch(() => null);
         }
     });
+
+    collector.on('end', async (collected) => {
+        if (collected.size === 0) {
+            const embed = {
+                color: color.RED,
+                title: 'Tiempo agotado para seleccionar un GIF.'
+            };
+
+            await interaction.editReply({
+                content: '',
+                embeds: [embed],
+                components: []
+            }).catch(() => null);
+        }
+    });
+}
+
+async function createConfirmation(interaction, gifResponse) {
+    const user = interaction.user;
+
+    const confirmButton = new ButtonBuilder()
+        .setCustomId(`gif_selected_confirm_${user.id}`)
+        .setLabel('Confirmar')
+        .setStyle(ButtonStyle.Danger);
+
+    const cancelButton = new ButtonBuilder()
+        .setCustomId(`gif_selected_cancel_${user.id}`)
+        .setLabel('Cancelar')
+        .setStyle(ButtonStyle.Secondary);
+
+    const row = new ActionRowBuilder().addComponents(confirmButton, cancelButton);
+
+    const replyMessage = await interaction.update({
+        embeds: [],
+        content: `¿Quieres enviar este GIF? ${gifResponse.data.url}`,
+        components: [row],
+        withResponse: true
+    });
+
+    return replyMessage.resource?.message;
 }
 
 
