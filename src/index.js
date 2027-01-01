@@ -1,4 +1,4 @@
-const { Client, Collection, GatewayIntentBits, ActivityType, Partials, Events } = require('discord.js');
+const { Client, Collection, GatewayIntentBits, ActivityType, Partials, Events, MessageFlags } = require('discord.js');
 const fs = require('fs');
 const config = require('../config');
 const packageInfo = require('../package.json');
@@ -72,7 +72,7 @@ client.once(Events.ClientReady, () => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
-	if (!interaction.isCommand()) return;
+	if (!interaction.isChatInputCommand()) return;
 
 	const { commandName, options } = interaction;
 	const command = client.slashCommands.get(commandName);
@@ -83,6 +83,18 @@ client.on(Events.InteractionCreate, async interaction => {
 		await command.execute(interaction, options, client);
 	} catch (e) {
 		log.error(e);
+
+		if (interaction.replied || interaction.deferred) {
+			await interaction.followUp({
+				content: 'Ha habido un error al ejecutar este comando!',
+				flags: MessageFlags.Ephemeral
+			});
+		} else {
+			await interaction.reply({
+				content: 'Ha habido un error al ejecutar este comando!',
+				flags: MessageFlags.Ephemeral
+			});
+		}
 	}
 });
 
@@ -110,41 +122,6 @@ client.on(Events.GuildMemberAdd, async member => {
 		log.error("Error guildMemberAdd: " + e);
 	}
 });
-
-async function loadCache(){
-	let guilds = await serviceGuild.findAll();
-
-	if(guilds.length != 0){
-		for (let i = 0; i < guilds.length; i++){
-			const guild = await client.guilds.fetch(guilds[i].id);
-
-			if(guild == undefined){
-				log.warn("No se ha encontrado la guild en cache.");
-			}else{
-				let channels = guilds[i].channelsId;
-
-				for(let id = 0; id < channels.length; id++){
-					const channel = guild.channels.cache.get(channels[id]);
-
-					if(channel == undefined){
-						log.warn("No se ha encontrado el channel en cache.");
-					}else{
-						await channel.messages.fetch();
-					}
-				}
-			}
-		}
-
-		log.info("Carga cache de las Guilds.");	
-	}else{
-		log.info("No hay guilds para cargar en cache.");
-	}
-}
-
-function getCommand(content) {
-	return content.split(' ')[0];
-
-}
 
 async function messageReaction(type, reaction, user){
 	if (user.bot) return;
@@ -174,5 +151,4 @@ async function reactions(type, message, reaction, user) {
 	} catch (e) {
 		log.error(e);
 	}
-
 }
